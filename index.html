@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <title>FILMARKS ★ランキング BEST10</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -342,6 +342,7 @@ function inPeriod(t){
 }
 function hasService(t){
   if (state.service === "all") return true;
+  if (!t.sv) return false;
   return t.sv.some(s => s[0] === state.service);
 }
 function cmpRank(a, b){
@@ -379,12 +380,17 @@ function availableMonths(){
   if (state.type === "movie") for (const t of THEATRICAL) if (t.d) set.add(t.d.slice(0,7));
   return Array.from(set).sort().reverse();
 }
+const THEATRICAL_URLS = new Set(THEATRICAL.map(t => t.u));
 function searchPool(){
   const q = state.query.trim().toLowerCase();
   if (!q) return null;
   const terms = q.split(/\s+/).filter(Boolean);
   const hits = [];
   for (const t of TITLES.concat(THEATRICAL)){
+    if (t.ty !== state.type) continue;
+    if (!hasService(t)) continue;
+    if (!inPeriod(t)) continue;
+    if (state.status !== "all" && getStatus(t.u) !== state.status) continue;
     const hay = (t.ti + " " + (t.p || "")).toLowerCase();
     if (terms.every(term => hay.includes(term))) hits.push(t);
   }
@@ -487,11 +493,12 @@ function render(){
   const hits = searchPool();
   if (hits){
     const shown = hits.slice(0, 50);
-    let html = '<div class="sechead"><h2>「' + esc(state.query.trim()) + '」の検索結果</h2><span class="sub">' + hits.length + '件ヒット' + (hits.length > shown.length ? "（★順に" + shown.length + "件まで表示）" : "") + '</span></div>';
+    const statusLabel = state.status === "want" ? "観たい" : state.status === "watched" ? "観た" : "すべて";
+    let html = '<div class="sechead"><h2>「' + esc(state.query.trim()) + '」の検索結果</h2><span class="sub">種別「' + TYPE_LABEL[state.type] + '」・状態「' + statusLabel + '」で絞り込み中 ／ ' + hits.length + '件ヒット' + (hits.length > shown.length ? "（★順に" + shown.length + "件まで表示）" : "") + '</span></div>';
     if (!hits.length){
-      html += '<div class="empty">該当する作品が見つかりませんでした。<br />収録範囲は Filmarks の Prime Video／Netflix 一覧（映画・ドラマ・アニメ）です。</div>';
+      html += '<div class="empty">該当する作品が見つかりませんでした。<br />検索は種別「' + TYPE_LABEL[state.type] + '」・状態「' + statusLabel + '」の条件で絞り込んでいます。種別タブや状態タブを切り替えるか、検索語を変えてお試しください。</div>';
     } else {
-      html += '<div class="cards">' + shown.map(t => cardHtml(t, null, { theatrical: !t.sv })).join("") + '</div>';
+      html += '<div class="cards">' + shown.map(t => cardHtml(t, null, { theatrical: THEATRICAL_URLS.has(t.u) })).join("") + '</div>';
     }
     main.innerHTML = html;
     return;
@@ -548,7 +555,7 @@ function chipGroup(attr, key){
     btn.addEventListener("click", () => {
       state[key] = btn.getAttribute("data-" + attr);
       $$("[data-" + attr + "]").forEach(b => b.classList.toggle("on", b === btn));
-      if (key === "period") syncMonthPicker();
+      if (key === "period" || key === "type") syncMonthPicker();
       render();
     });
   });
